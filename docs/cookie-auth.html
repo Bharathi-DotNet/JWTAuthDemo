@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cookie Authentication — Interactive Clickable Code Map</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Header & Controls */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .topbar h1 { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .topbar p { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn.active-all { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .btn.active-login { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .btn.active-req { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .btn.active-deny { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .btn.active-logout { background: #ea580c; color: #fff; border-color: #ea580c; }
+    .btn-step { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+    .btn-step:hover { background: #dbeafe; }
+
+    /* SVG Diagram Card */
+    .diagram-card {
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 920px; height: auto; display: block; }
+
+    .svg-node { cursor: pointer; transition: opacity 0.2s ease; }
+    .svg-node rect.box { transition: all 0.18s ease; }
+    .svg-node:hover rect.box { filter: drop-shadow(0 3px 6px rgba(37, 99, 235, 0.22)); stroke-width: 2.4; }
+    .svg-node.selected rect.box {
+      stroke: #1d4ed8 !important; stroke-width: 3 !important;
+      filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.35));
+    }
+    .dimmed { opacity: 0.22; }
+
+    @keyframes dashMove { to { stroke-dashoffset: -20; } }
+    .arrow-animated { stroke-dasharray: 6 4; animation: dashMove 0.8s linear infinite; }
+
+    /* Code Inspector */
+    .inspector {
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .inspector-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+    }
+    .inspector-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .zone-pill {
+      padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    }
+    .step-badge {
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+      background: #e2e8f0; color: #334155;
+    }
+    .inspector-title { font-size: 15px; font-weight: 700; color: #0f172a; }
+    .file-tag { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #475569; background: #e2e8f0; padding: 3px 8px; border-radius: 6px; }
+    .inspector-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .explain { font-size: 13px; color: #334155; }
+    .route-hint {
+      font-size: 12px; font-weight: 600; color: #1e40af; background: #eff6ff;
+      border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 12px;
+    }
+    pre {
+      background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px;
+      overflow-x: auto; line-height: 1.55; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header & Controls -->
+    <div class="topbar">
+      <div>
+        <h1>Cookie Authentication Flow — Interactive Code Map</h1>
+        <p>Click any box to see the exact code running inside it, or use <strong>Prev / Next Step</strong> to trace requests from Client → Server → DB.</p>
+      </div>
+      <div class="controls">
+        <button class="btn active-all" id="f-all" onclick="setFilter('all')">All Flows</button>
+        <button class="btn" id="f-login" onclick="setFilter('login')">1. Login</button>
+        <button class="btn" id="f-req" onclick="setFilter('req')">2. Protected</button>
+        <button class="btn" id="f-logout" onclick="setFilter('logout')">3. Logout</button>
+        <button class="btn" id="f-deny" onclick="setFilter('deny')">4. Denied (302)</button>
+        <button class="btn btn-step" onclick="stepNav(-1)">← Prev</button>
+        <button class="btn btn-step" onclick="stepNav(1)">Next →</button>
+      </div>
+    </div>
+
+    <!-- Full Colored 4-Column SVG Flowchart -->
+    <div class="diagram-card">
+      <svg viewBox="0 0 1120 555" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+          </marker>
+        </defs>
+
+        <!-- LEFT ZONE: CLIENT COMPUTER -->
+        <rect x="10" y="10" width="295" height="535" rx="14" fill="#eff6ff" stroke="#93c5fd" stroke-width="2" />
+        <rect x="10" y="10" width="295" height="36" rx="14" fill="#dbeafe" />
+        <rect x="10" y="32" width="295" height="14" fill="#dbeafe" />
+        <text x="157" y="33" text-anchor="middle" font-size="13" font-weight="800" fill="#1e3a8a">💻 CLIENT COMPUTER (User's Device)</text>
+
+        <!-- Browser Sub-column -->
+        <rect x="85" y="58" width="205" height="475" rx="10" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.5" />
+        <rect x="93" y="65" width="189" height="28" rx="7" fill="#bfdbfe" />
+        <text x="187" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">BROWSER</text>
+
+        <!-- VERTICAL HTTPS / INTERNET DIVIDER -->
+        <line x1="342" y1="12" x2="342" y2="543" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 5" />
+        <rect x="311" y="16" width="62" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" />
+        <text x="342" y="31" text-anchor="middle" font-size="10" font-weight="800" fill="#475569">🔒 HTTPS</text>
+
+        <!-- RIGHT ZONE: SERVER COMPUTER -->
+        <rect x="378" y="10" width="732" height="535" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
+        <rect x="378" y="10" width="732" height="36" rx="14" fill="#e2e8f0" />
+        <rect x="378" y="32" width="732" height="14" fill="#e2e8f0" />
+        <text x="744" y="33" text-anchor="middle" font-size="13" font-weight="800" fill="#1e293b">🖥️ SERVER COMPUTER (Hosted ASP.NET Core Server)</text>
+
+        <!-- Col 2: ASP.NET CORE PIPELINE -->
+        <rect x="394" y="58" width="225" height="475" rx="10" fill="#faf5ff" stroke="#d8b4fe" stroke-width="1.5" />
+        <rect x="402" y="65" width="209" height="28" rx="7" fill="#e9d5ff" />
+        <text x="506" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#581c87">ASP.NET CORE PIPELINE</text>
+
+        <!-- Col 3: CONTROLLER -->
+        <rect x="635" y="58" width="225" height="475" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+        <rect x="643" y="65" width="209" height="28" rx="7" fill="#bbf7d0" />
+        <text x="747" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#14532d">CONTROLLER</text>
+
+        <!-- Col 4: DATABASE -->
+        <rect x="876" y="58" width="220" height="475" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" />
+        <rect x="884" y="65" width="204" height="28" rx="7" fill="#fde68a" />
+        <text x="986" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#78350f">🗄️ DATABASE</text>
+
+        <!-- Row Separators & Row Badges -->
+        <line x1="18" y1="232" x2="1102" y2="232" stroke="#cbd5e1" stroke-width="1.2" />
+        <line x1="18" y1="358" x2="1102" y2="358" stroke="#cbd5e1" stroke-width="1.2" />
+
+        <!-- Badge 1: LOGIN -->
+        <rect x="18" y="140" width="60" height="28" rx="6" fill="#dcfce7" stroke="#86efac" />
+        <text x="48" y="158" text-anchor="middle" font-size="11" font-weight="800" fill="#166534">1. LOGIN</text>
+
+        <!-- Badge 2: PROTECTED -->
+        <rect x="18" y="274" width="60" height="36" rx="6" fill="#dbeafe" stroke="#93c5fd" />
+        <text x="48" y="290" text-anchor="middle" font-size="10" font-weight="800" fill="#1e40af">2. AUTH</text>
+        <text x="48" y="303" text-anchor="middle" font-size="10" font-weight="800" fill="#1e40af">REQUEST</text>
+
+        <!-- Badge 3: DENIED / LOGOUT -->
+        <rect x="18" y="405" width="60" height="36" rx="6" fill="#fee2e2" stroke="#fca5a5" />
+        <text x="48" y="421" text-anchor="middle" font-size="10" font-weight="800" fill="#991b1b">3. DENY /</text>
+        <text x="48" y="434" text-anchor="middle" font-size="10" font-weight="800" fill="#991b1b">LOGOUT</text>
+
+        <!-- ==================== ARROWS (ROW 1: LOGIN - GREEN) ==================== -->
+        <g class="flow-group" data-flow="login">
+          <!-- 1 -> 2: Browser POST -> Controller Login() -->
+          <path id="arr-login-1" d="M 278 128 L 646 128" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="412" y="109" width="136" height="17" rx="4" fill="#ffffff" stroke="#bbf7d0" />
+          <text x="480" y="121" text-anchor="middle" font-size="11" font-weight="700" fill="#15803d">① Credentials (POST)</text>
+
+          <!-- 2 -> 3: Controller -> DB -->
+          <path id="arr-login-2" d="M 845 128 L 888 128" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <text x="867" y="120" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">② Query</text>
+
+          <!-- 3 -> 4: DB -> Controller SignInAsync -->
+          <path id="arr-login-3" d="M 986 154 L 986 192 L 849 192" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="888" y="175" width="84" height="16" rx="4" fill="#fffbeb" />
+          <text x="930" y="187" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">③ Valid User</text>
+
+          <!-- 4 -> 5: Controller -> Pipeline Encrypt -->
+          <path id="arr-login-4" d="M 650 192 L 607 192" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <text x="628" y="184" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">④</text>
+
+          <!-- 5 -> 6: Pipeline Encrypt -> Browser Set-Cookie -->
+          <path id="arr-login-5" d="M 408 192 L 282 192" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="292" y="173" width="106" height="17" rx="4" fill="#ffffff" stroke="#bbf7d0" />
+          <text x="345" y="185" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">⑤ Set-Cookie</text>
+        </g>
+
+        <!-- ==================== ARROWS (ROW 2: PROTECTED - BLUE) ==================== -->
+        <g class="flow-group" data-flow="req">
+          <!-- 7 -> 8: Browser GET /Dashboard -> UseAuthentication -->
+          <path id="arr-req-1" d="M 278 272 L 404 272" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+          <rect x="290" y="253" width="108" height="17" rx="4" fill="#ffffff" stroke="#bfdbfe" />
+          <text x="344" y="265" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">⑥ Auto Cookie</text>
+
+          <!-- 8 -> 9: UseAuthentication -> UseAuthorization -->
+          <path id="arr-req-2" d="M 506 297 L 506 308" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+
+          <!-- 9 -> 10: UseAuthorization -> Controller Dashboard -->
+          <path id="arr-req-3" d="M 604 328 L 620 328 L 620 278 L 646 278" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+          <text x="626" y="268" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">⑦ OK</text>
+
+          <!-- 10 -> Browser: Dashboard returns 200 OK HTML back to Browser -->
+          <path id="arr-req-4" d="M 747 302 L 747 352 L 188 352 L 188 306" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arr-blue)" />
+          <rect x="290" y="340" width="108" height="16" rx="4" fill="#ffffff" stroke="#bfdbfe" />
+          <text x="344" y="351" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">⑧ 200 OK HTML</text>
+        </g>
+
+        <!-- ==================== ARROWS (ROW 3: DENIED & LOGOUT - RED / ORANGE) ==================== -->
+        <g class="flow-group" data-flow="deny">
+          <!-- Denied: Pipeline -> Browser 302 -->
+          <path id="arr-deny-1" d="M 408 394 L 282 394" fill="none" stroke="#dc2626" stroke-width="2.4" marker-end="url(#arr-red)" />
+          <rect x="294" y="375" width="100" height="17" rx="4" fill="#ffffff" stroke="#fecaca" />
+          <text x="344" y="387" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b91c1c">302 Redirect</text>
+        </g>
+
+        <g class="flow-group" data-flow="logout">
+          <!-- Logout Step 1: Browser POST /Account/Logout -> Controller -->
+          <path id="arr-logout-1" d="M 278 446 L 646 446" fill="none" stroke="#ea580c" stroke-width="2.4" marker-end="url(#arr-red)" />
+          <rect x="405" y="427" width="132" height="17" rx="4" fill="#ffffff" stroke="#fed7aa" />
+          <text x="471" y="439" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c2410c">① POST /Logout</text>
+
+          <!-- Logout Step 2: Controller SignOutAsync -> Browser Delete Cookie -->
+          <path id="arr-logout-2" d="M 747 472 L 747 504 L 282 504" fill="none" stroke="#dc2626" stroke-width="2.4" marker-end="url(#arr-red)" />
+          <rect x="405" y="485" width="132" height="17" rx="4" fill="#ffffff" stroke="#fecaca" />
+          <text x="471" y="497" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b91c1c">② Expire Cookie</text>
+        </g>
+
+        <!-- ==================== CLICKABLE BOXES ==================== -->
+
+        <!-- ROW 1: LOGIN BOXES -->
+        <g class="svg-node flow-group" data-flow="login" id="node-postLogin" onclick="selectNode('postLogin')">
+          <rect class="box" x="98" y="106" width="180" height="44" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">POST /Account/Login</text>
+          <text x="188" y="141" text-anchor="middle" font-size="10.5" fill="#475569">Click to see Form + HTTP</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-loginAction" onclick="selectNode('loginAction')">
+          <rect class="box" x="650" y="106" width="195" height="44" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Login() Action</text>
+          <text x="747" y="141" text-anchor="middle" font-size="10.5" fill="#475569">Checks Credentials</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-usersTable" onclick="selectNode('usersTable')">
+          <rect class="box" x="892" y="106" width="190" height="48" rx="8" fill="#ffffff" stroke="#fbbf24" stroke-width="1.8" />
+          <text x="987" y="126" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Users Table</text>
+          <text x="987" y="143" text-anchor="middle" font-size="10.5" fill="#475569">Validate User &amp; Role (1x)</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-signIn" onclick="selectNode('signIn')">
+          <rect class="box" x="650" y="168" width="195" height="48" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Create ClaimsPrincipal</text>
+          <text x="747" y="205" text-anchor="middle" font-size="11" font-weight="700" fill="#15803d">→ SignInAsync()</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-encryptTicket" onclick="selectNode('encryptTicket')">
+          <rect class="box" x="408" y="168" width="196" height="48" rx="8" fill="#ffffff" stroke="#c084fc" stroke-width="1.8" />
+          <text x="506" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Encrypts Ticket</text>
+          <text x="506" y="205" text-anchor="middle" font-size="10.5" fill="#6b21a8">Data Protection API</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-setCookie" onclick="selectNode('setCookie')">
+          <rect class="box" x="98" y="168" width="180" height="48" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Set-Cookie: company.auth</text>
+          <text x="188" y="205" text-anchor="middle" font-size="10.5" fill="#1d4ed8">HttpOnly · Secure</text>
+        </g>
+
+        <!-- ROW 2: PROTECTED REQUEST BOXES -->
+        <g class="svg-node flow-group" data-flow="req" id="node-getDashboard" onclick="selectNode('getDashboard')">
+          <rect class="box" x="98" y="250" width="180" height="52" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="270" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">GET /Dashboard</text>
+          <text x="188" y="287" text-anchor="middle" font-size="10.5" fill="#1d4ed8">+ Cookie: company.auth</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-useAuthn" onclick="selectNode('useAuthn')">
+          <rect class="box" x="408" y="248" width="196" height="49" rx="8" fill="#ffffff" stroke="#c084fc" stroke-width="1.8" />
+          <text x="506" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">UseAuthentication()</text>
+          <text x="506" y="285" text-anchor="middle" font-size="10.5" fill="#6b21a8">Decrypts → HttpContext.User</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-useAuthz" onclick="selectNode('useAuthz')">
+          <rect class="box" x="408" y="309" width="196" height="40" rx="8" fill="#ffffff" stroke="#c084fc" stroke-width="1.8" />
+          <text x="506" y="326" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">UseAuthorization()</text>
+          <text x="506" y="341" text-anchor="middle" font-size="10.5" fill="#16a34a">[Authorize] ✓ Passed</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-dashboardAction" onclick="selectNode('dashboardAction')">
+          <rect class="box" x="650" y="254" width="195" height="48" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="274" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Dashboard() Action</text>
+          <text x="747" y="291" text-anchor="middle" font-size="10.5" fill="#15803d">→ 200 OK View</text>
+        </g>
+
+        <!-- No DB Hit Indicator -->
+        <g class="flow-group" data-flow="req">
+          <rect x="892" y="256" width="190" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 4" />
+          <text x="987" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">✓ No Auth DB Hit!</text>
+        </g>
+
+        <!-- ROW 3: DENIED & LOGOUT BOXES -->
+        <g class="svg-node flow-group" data-flow="deny" id="node-deniedCheck" onclick="selectNode('deniedCheck')">
+          <rect class="box" x="408" y="372" width="196" height="44" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="506" y="391" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Unauthenticated /</text>
+          <text x="506" y="407" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Wrong Role</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="deny" id="node-redirect" onclick="selectNode('redirect')">
+          <rect class="box" x="98" y="372" width="180" height="44" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="188" y="391" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">302 Redirect</text>
+          <text x="188" y="407" text-anchor="middle" font-size="10.5" fill="#b91c1c">LoginPath / AccessDenied</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-postLogout" onclick="selectNode('postLogout')">
+          <rect class="box" x="98" y="426" width="180" height="40" rx="8" fill="#fff7ed" stroke="#fb923c" stroke-width="1.8" />
+          <text x="188" y="443" text-anchor="middle" font-size="11.5" font-weight="700" fill="#9a3412">POST /Account/Logout</text>
+          <text x="188" y="458" text-anchor="middle" font-size="10.5" fill="#c2410c">User clicks Logout</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-logoutAction" onclick="selectNode('logoutAction')">
+          <rect class="box" x="650" y="426" width="195" height="46" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="747" y="446" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">Logout: SignOutAsync()</text>
+          <text x="747" y="462" text-anchor="middle" font-size="10.5" fill="#b91c1c">Sends expired Set-Cookie</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-deleteCookie" onclick="selectNode('deleteCookie')">
+          <rect class="box" x="98" y="482" width="180" height="42" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="188" y="500" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Deletes company.auth</text>
+          <text x="188" y="515" text-anchor="middle" font-size="10.5" fill="#b91c1c">(Session ended ✓)</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Code Inspector Panel -->
+    <div class="inspector">
+      <div class="inspector-head">
+        <div class="inspector-left">
+          <span id="zone-pill" class="zone-pill"></span>
+          <span id="step-badge" class="step-badge"></span>
+          <h2 id="code-title" class="inspector-title"></h2>
+        </div>
+        <span id="code-file" class="file-tag"></span>
+      </div>
+      <div class="inspector-body">
+        <div id="route-hint" class="route-hint"></div>
+        <p id="code-explain" class="explain"></p>
+        <pre id="code-snippet"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const flowOrders = {
+      all: [
+        "postLogin", "loginAction", "usersTable", "signIn", "encryptTicket", "setCookie",
+        "getDashboard", "useAuthn", "useAuthz", "dashboardAction",
+        "logoutAction", "deleteCookie",
+        "deniedCheck", "redirect"
+      ],
+      login: ["postLogin", "loginAction", "usersTable", "signIn", "encryptTicket", "setCookie"],
+      req: ["getDashboard", "useAuthn", "useAuthz", "dashboardAction"],
+      logout: ["postLogout", "logoutAction", "deleteCookie"],
+      deny: ["deniedCheck", "redirect"]
+    };
+    let activeFlow = "all";
+
+    const nodes = {
+      postLogin: {
+        step: "Step 1 / 14", flow: "login", arrow: "arr-login-1",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "POST /Account/Login (Browser Form Submit)",
+        file: "Views/Account/Login.cshtml",
+        route: "Direction: CLIENT (Browser) ──[HTTPS POST Credentials]──▶ SERVER (AccountController.Login)",
+        explain: "User enters Username & Password in the browser and clicks Login. The browser sends an HTTPS POST request across the internet to your ASP.NET Core server.",
+        code: `<form asp-controller="Account" asp-action="Login" method="post">
+    <input asp-for="Username" placeholder="Username" />
+    <input asp-for="Password" type="password" />
+    <input asp-for="RememberMe" type="checkbox" /> Remember me
+    <button type="submit">Login</button>
+</form>
+
+// HTTP Request sent over HTTPS:
+POST /Account/Login HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+
+Username=bharathi&Password=Pass@1234&RememberMe=true`
+      },
+      loginAction: {
+        step: "Step 2 / 14", flow: "login", arrow: "arr-login-2",
+        zone: "SERVER · CONTROLLER", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Login() Action receives Credentials & queries DB",
+        file: "Controllers/AccountController.cs",
+        route: "Direction: SERVER (Controller) ──[EF Core Query]──▶ SERVER (Database: Users Table)",
+        explain: "ASP.NET Core routes POST /Account/Login to Login(). First it validates ModelState, then queries the database to verify the user.",
+        code: `[HttpPost]
+public async Task<IActionResult> Login(LoginVm model)
+{
+    if (!ModelState.IsValid)
+        return View(model);
+
+    // Query Database (happens ONLY at login)
+    var user = _db.Users.FirstOrDefault(x =>
+        x.Username == model.Username && x.Password == model.Password);
+
+    if (user == null)
+    {
+        ModelState.AddModelError("", "Invalid login");
+        return View(model);
+    }
+    // Next: Create ClaimsPrincipal & call SignInAsync()
+}`
+      },
+      usersTable: {
+        step: "Step 3 / 14", flow: "login", arrow: "arr-login-3",
+        zone: "SERVER · DATABASE", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Users Table validates Credentials & returns User + Role",
+        file: "SQL Server / PostgreSQL",
+        route: "Direction: SERVER (Database) ──[Valid User + Role]──▶ SERVER (Controller)",
+        explain: "The database checks the Users (or AspNetUsers) table once during login and returns the user's Id, Username, and Role.",
+        code: `-- Executed ONCE at Login:
+SELECT TOP 1 Id, Username, PasswordHash, Role
+FROM Users
+WHERE Username = @p0;`
+      },
+      signIn: {
+        step: "Step 4 / 14", flow: "login", arrow: "arr-login-4",
+        zone: "SERVER · CONTROLLER", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Create ClaimsPrincipal → HttpContext.SignInAsync()",
+        file: "Controllers/AccountController.cs",
+        route: "Direction: SERVER (Controller) ──[SignInAsync]──▶ SERVER (Cookie Handler / Data Protection)",
+        explain: "Controller builds Claim → ClaimsIdentity → ClaimsPrincipal, sets RememberMe expiry options, and calls SignInAsync(\"MyCookieAuth\").",
+        code: `var claims = new List<Claim>
+{
+    new Claim(ClaimTypes.Name, user.Username),
+    new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+    new Claim(ClaimTypes.Role, user.Role)
+};
+
+var identity = new ClaimsIdentity(claims, "MyCookieAuth");
+var principal = new ClaimsPrincipal(identity);
+
+var authProps = new AuthenticationProperties
+{
+    IsPersistent = model.RememberMe,
+    ExpiresUtc = model.RememberMe
+        ? DateTimeOffset.UtcNow.AddDays(30)
+        : DateTimeOffset.UtcNow.AddHours(8)
+};
+
+await HttpContext.SignInAsync("MyCookieAuth", principal, authProps);
+return RedirectToAction("Dashboard", "Home");`
+      },
+      encryptTicket: {
+        step: "Step 5 / 14", flow: "login", arrow: "arr-login-5",
+        zone: "SERVER · PIPELINE", zoneBg: "#f3e8ff", zoneColor: "#6b21a8",
+        title: "Cookie Handler Encrypts Ticket (Data Protection API)",
+        file: "Program.cs",
+        route: "Direction: SERVER (Pipeline) ──[Set-Cookie Header over HTTPS]──▶ CLIENT (Browser)",
+        explain: "ASP.NET Core's Cookie Handler encrypts & signs the ClaimsPrincipal using Data Protection (unlike JWT, nobody in the browser can read it) and attaches the Set-Cookie header.",
+        code: `builder.Services.AddAuthentication("MyCookieAuth")
+    .AddCookie("MyCookieAuth", options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
+        options.Cookie.Name = "company.auth";
+        options.Cookie.HttpOnly = true; // Blocks JS (XSS)
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // HTTPS only
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true; // Extends expiry if active
+    });`
+      },
+      setCookie: {
+        step: "Step 6 / 14", flow: "login", arrow: "arr-login-5",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "Browser Saves Encrypted company.auth Cookie",
+        file: "HTTP Response Header",
+        route: "Stored inside: CLIENT COMPUTER (Browser Cookie Jar)",
+        explain: "Browser automatically stores company.auth. Because HttpOnly=true, JavaScript (document.cookie) cannot read or steal it.",
+        code: `HTTP/1.1 302 Found
+Location: /Home/Dashboard
+Set-Cookie: company.auth=CfDJ8N...encrypted...; path=/; secure; httponly; samesite=lax`
+      },
+      getDashboard: {
+        step: "Step 7 / 14", flow: "req", arrow: "arr-req-1",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "GET /Dashboard — Browser Auto-Attaches Cookie",
+        file: "HTTP Request Header",
+        route: "Direction: CLIENT (Browser) ──[GET + Auto Cookie]──▶ SERVER (UseAuthentication Middleware)",
+        explain: "On every future request, the browser automatically attaches company.auth in the Cookie header — no frontend code required.",
+        code: `GET /Home/Dashboard HTTP/1.1
+Host: billing.company.com
+Cookie: company.auth=CfDJ8N...encrypted...`
+      },
+      useAuthn: {
+        step: "Step 8 / 14", flow: "req", arrow: "arr-req-2",
+        zone: "SERVER · PIPELINE", zoneBg: "#f3e8ff", zoneColor: "#6b21a8",
+        title: "app.UseAuthentication() Decrypts Cookie on EVERY Request",
+        file: "Program.cs",
+        route: "Direction: SERVER (UseAuthentication) ──[Populates HttpContext.User]──▶ SERVER (UseAuthorization)",
+        explain: "Runs on every request! Decrypts company.auth in memory (NO database hit!), verifies expiry (re-issues cookie if SlidingExpiration), and fills HttpContext.User.",
+        code: `// Middleware order in Program.cs:
+app.UseHttpsRedirection();
+app.UseAuthentication(); // Decrypts company.auth → sets HttpContext.User
+app.UseAuthorization();  // Checks [Authorize] & Roles
+app.MapControllers();`
+      },
+      useAuthz: {
+        step: "Step 9 / 14", flow: "req", arrow: "arr-req-3",
+        zone: "SERVER · PIPELINE", zoneBg: "#f3e8ff", zoneColor: "#6b21a8",
+        title: "app.UseAuthorization() Checks [Authorize] & Roles",
+        file: "ASP.NET Core Authorization Middleware",
+        route: "Direction: SERVER (UseAuthorization) ──[Authorized ✓]──▶ SERVER (Controller.Dashboard)",
+        explain: "Checks if HttpContext.User is authenticated and satisfies any [Authorize(Roles=\"...\")] rules. If valid, forwards request to the Controller.",
+        code: `// Checks attributes on Controller / Action:
+[Authorize]                    // Must be logged in
+[Authorize(Roles = "Admin")]   // Must be logged in AND have Role="Admin"`
+      },
+      dashboardAction: {
+        step: "Step 4 / 4 (Protected Flow Complete)", flow: "req", arrow: "arr-req-4",
+        zone: "SERVER · CONTROLLER → CLIENT", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Dashboard() Executes & Returns 200 OK View to Browser",
+        file: "Controllers/HomeController.cs",
+        route: "Direction: SERVER (Controller) ──[⑧ 200 OK HTML View]──▶ CLIENT (Browser) · No Auth DB Hit! (Protected Request Complete ✓)",
+        explain: "Controller reads user identity directly from User (HttpContext.User) without querying the Users table again, and sends the 200 OK Dashboard page back to the Browser.",
+        code: `[Authorize]
+public IActionResult Dashboard()
+{
+    var username = User.Identity?.Name;
+    var role = User.FindFirst(ClaimTypes.Role)?.Value;
+    return View(); // Returns 200 OK HTML back to Browser!
+}`
+      },
+      deniedCheck: {
+        step: "Step 13 / 14 (Alt Branch)", flow: "deny", arrow: "arr-deny-1",
+        zone: "SERVER · PIPELINE", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Unauthenticated or Wrong Role Detected",
+        file: "ASP.NET Core Cookie Handler",
+        route: "Direction: SERVER (Pipeline) ──[302 Redirect]──▶ CLIENT (Browser)",
+        explain: "If cookie is missing/expired → redirects to LoginPath. If logged in as Cashier hitting an Admin page → redirects to AccessDeniedPath.",
+        code: `// Configured in AddCookie():
+options.LoginPath = "/Account/Login";              // Not logged in
+options.AccessDeniedPath = "/Account/AccessDenied"; // Logged in, wrong role`
+      },
+      redirect: {
+        step: "Step 14 / 14 (Alt Branch)", flow: "deny", arrow: "arr-deny-1",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Browser Follows 302 Redirect to Login / AccessDenied",
+        file: "HTTP 302 Response",
+        route: "Received by: CLIENT (Browser) — automatically loads Login/AccessDenied page",
+        explain: "Unlike JWT APIs (which return 401/403 JSON), Cookie Auth automatically redirects the browser to an HTML page.",
+        code: `HTTP/1.1 302 Found
+Location: /Account/Login?ReturnUrl=%2FHome%2FDashboard`
+      },
+      postLogout: {
+        step: "Step 1 / 3 (Logout Flow)", flow: "logout", arrow: "arr-logout-1",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#ffedd5", zoneColor: "#9a3412",
+        title: "POST /Account/Logout (User Clicks Logout)",
+        file: "Views/Shared/_Layout.cshtml",
+        route: "Direction: CLIENT (Browser) ──[① POST /Account/Logout]──▶ SERVER (AccountController.Logout)",
+        explain: "Logout ALWAYS starts on the Client Computer when the user clicks the Logout button, sending an HTTPS POST request to /Account/Logout.",
+        code: `<form asp-controller="Account" asp-action="Logout" method="post">
+    <button type="submit">Logout</button>
+</form>
+
+// HTTP Request sent by Browser:
+POST /Account/Logout HTTP/1.1
+Cookie: company.auth=CfDJ8N...encrypted...`
+      },
+      logoutAction: {
+        step: "Step 2 / 3 (Logout Flow)", flow: "logout", arrow: "arr-logout-2",
+        zone: "SERVER · CONTROLLER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Logout: HttpContext.SignOutAsync(\"MyCookieAuth\")",
+        file: "Controllers/AccountController.cs",
+        route: "Direction: SERVER (Controller) ──[② Expire Cookie Header]──▶ CLIENT (Browser)",
+        explain: "SignOutAsync instructs ASP.NET Core to send an expired Set-Cookie header so the browser deletes company.auth.",
+        code: `[HttpPost]
+public async Task<IActionResult> Logout()
+{
+    await HttpContext.SignOutAsync("MyCookieAuth");
+    return RedirectToAction("Login", "Account");
+}`
+      },
+      deleteCookie: {
+        step: "Step 3 / 3 (Logout Flow Complete)", flow: "logout", arrow: "arr-logout-2",
+        zone: "CLIENT COMPUTER · BROWSER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Browser Deletes company.auth Cookie",
+        file: "HTTP Response Header",
+        route: "Action on: CLIENT COMPUTER — Session completely ended ✓",
+        explain: "The past expiration date (1970) tells the browser to delete company.auth immediately.",
+        code: `Set-Cookie: company.auth=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`
+      }
+    };
+
+    let currentKey = "postLogin";
+
+    function setFilter(flow) {
+      activeFlow = flow;
+      ["all", "login", "req", "logout", "deny"].forEach(f => {
+        const b = document.getElementById("f-" + f);
+        b.className = "btn" + (f === flow ? ` active-${f}` : "");
+      });
+      document.querySelectorAll(".flow-group").forEach(el => {
+        if (flow === "all" || el.dataset.flow === flow) el.classList.remove("dimmed");
+        else el.classList.add("dimmed");
+      });
+      selectNode(flowOrders[flow][0]);
+    }
+
+    function selectNode(key) {
+      currentKey = key;
+      const n = nodes[key];
+      document.querySelectorAll(".svg-node").forEach(el => el.classList.remove("selected"));
+      document.getElementById("node-" + key)?.classList.add("selected");
+
+      document.querySelectorAll("path[id^='arr-']").forEach(p => p.classList.remove("arrow-animated"));
+      if (n.arrow) document.getElementById(n.arrow)?.classList.add("arrow-animated");
+
+      const pill = document.getElementById("zone-pill");
+      pill.textContent = n.zone;
+      pill.style.background = n.zoneBg;
+      pill.style.color = n.zoneColor;
+
+      document.getElementById("step-badge").textContent = n.step;
+      document.getElementById("code-title").textContent = n.title;
+      document.getElementById("code-file").textContent = n.file;
+      document.getElementById("route-hint").textContent = n.route;
+      document.getElementById("code-explain").textContent = n.explain;
+      document.getElementById("code-snippet").textContent = n.code;
+    }
+
+    function stepNav(delta) {
+      // Always step ONLY inside the current scenario (never jump from Dashboard into Logout/Denied!)
+      const scenario = activeFlow === "all" ? nodes[currentKey].flow : activeFlow;
+      const list = flowOrders[scenario];
+      const idx = list.indexOf(currentKey);
+      const next = idx === -1 ? 0 : (idx + delta + list.length) % list.length;
+      selectNode(list[next]);
+    }
+
+    selectNode("postLogin");
+  </script>
+</body>
+</html>
