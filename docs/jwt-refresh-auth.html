@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JWT Access &amp; Refresh Token — Interactive Clickable Code Map</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 20px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .topbar h1 { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .topbar p { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .btn {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn.active-all { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .btn.active-login { background: #16a34a; color: #fff; border-color: #16a34a; }
+    .btn.active-req { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .btn.active-refresh { background: #d97706; color: #fff; border-color: #d97706; }
+    .btn.active-logout { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .btn-step { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+    .btn-step:hover { background: #dbeafe; }
+
+    .diagram-card {
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 920px; height: auto; display: block; }
+
+    .svg-node { cursor: pointer; transition: opacity 0.2s ease; }
+    .svg-node rect.box { transition: all 0.18s ease; }
+    .svg-node:hover rect.box { filter: drop-shadow(0 3px 6px rgba(37, 99, 235, 0.22)); stroke-width: 2.4; }
+    .svg-node.selected rect.box {
+      stroke: #1d4ed8 !important; stroke-width: 3 !important;
+      filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.35));
+    }
+    .dimmed { opacity: 0.22; }
+
+    @keyframes dashMove { to { stroke-dashoffset: -20; } }
+    .arrow-animated { stroke-dasharray: 6 4; animation: dashMove 0.8s linear infinite; }
+
+    .inspector {
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .inspector-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+    }
+    .inspector-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .zone-pill {
+      padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    }
+    .step-badge {
+      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+      background: #e2e8f0; color: #334155;
+    }
+    .inspector-title { font-size: 15px; font-weight: 700; color: #0f172a; }
+    .file-tag { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: #475569; background: #e2e8f0; padding: 3px 8px; border-radius: 6px; }
+    .inspector-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+    .explain { font-size: 13px; color: #334155; }
+    .route-hint {
+      font-size: 12px; font-weight: 600; color: #1e40af; background: #eff6ff;
+      border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 12px;
+    }
+    pre {
+      background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px;
+      overflow-x: auto; line-height: 1.55; white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header & Controls -->
+    <div class="topbar">
+      <div>
+        <h1>JWT Access &amp; Refresh Token — Interactive Code Map</h1>
+        <p>Click any box to see the exact code running inside it, or use <strong>Prev / Next</strong> to trace requests inside each scenario.</p>
+      </div>
+      <div class="controls">
+        <button class="btn active-all" id="f-all" onclick="setFilter('all')">All Flows</button>
+        <button class="btn" id="f-login" onclick="setFilter('login')">1. Login</button>
+        <button class="btn" id="f-req" onclick="setFilter('req')">2. API Request</button>
+        <button class="btn" id="f-refresh" onclick="setFilter('refresh')">3. Refresh Rotation</button>
+        <button class="btn" id="f-logout" onclick="setFilter('logout')">4. Logout / Revoke</button>
+        <button class="btn btn-step" onclick="stepNav(-1)">← Prev</button>
+        <button class="btn btn-step" onclick="stepNav(1)">Next →</button>
+      </div>
+    </div>
+
+    <!-- Full Colored 4-Column SVG Flowchart -->
+    <div class="diagram-card">
+      <svg viewBox="0 0 1120 650" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+          </marker>
+          <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" />
+          </marker>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626" />
+          </marker>
+        </defs>
+
+        <!-- LEFT ZONE: CLIENT COMPUTER -->
+        <rect x="10" y="10" width="295" height="630" rx="14" fill="#eff6ff" stroke="#93c5fd" stroke-width="2" />
+        <rect x="10" y="10" width="295" height="36" rx="14" fill="#dbeafe" />
+        <rect x="10" y="32" width="295" height="14" fill="#dbeafe" />
+        <text x="157" y="33" text-anchor="middle" font-size="13" font-weight="800" fill="#1e3a8a">💻 CLIENT COMPUTER (Web / MAUI)</text>
+
+        <!-- Client Sub-column -->
+        <rect x="85" y="58" width="205" height="570" rx="10" fill="#ffffff" stroke="#bfdbfe" stroke-width="1.5" />
+        <rect x="93" y="65" width="189" height="28" rx="7" fill="#bfdbfe" />
+        <text x="187" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#1e3a8a">CLIENT APP / STORAGE</text>
+
+        <!-- VERTICAL HTTPS DIVIDER -->
+        <line x1="342" y1="12" x2="342" y2="638" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 5" />
+        <rect x="311" y="16" width="62" height="22" rx="11" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" />
+        <text x="342" y="31" text-anchor="middle" font-size="10" font-weight="800" fill="#475569">🔒 HTTPS</text>
+
+        <!-- RIGHT ZONE: SERVER COMPUTER -->
+        <rect x="378" y="10" width="732" height="630" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2" />
+        <rect x="378" y="10" width="732" height="36" rx="14" fill="#e2e8f0" />
+        <rect x="378" y="32" width="732" height="14" fill="#e2e8f0" />
+        <text x="744" y="33" text-anchor="middle" font-size="13" font-weight="800" fill="#1e293b">🖥️ SERVER COMPUTER (Hosted ASP.NET Core API)</text>
+
+        <!-- Col 2: ASP.NET CORE PIPELINE -->
+        <rect x="394" y="58" width="225" height="570" rx="10" fill="#faf5ff" stroke="#d8b4fe" stroke-width="1.5" />
+        <rect x="402" y="65" width="209" height="28" rx="7" fill="#e9d5ff" />
+        <text x="506" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#581c87">ASP.NET CORE PIPELINE</text>
+
+        <!-- Col 3: CONTROLLER -->
+        <rect x="635" y="58" width="225" height="570" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+        <rect x="643" y="65" width="209" height="28" rx="7" fill="#bbf7d0" />
+        <text x="747" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#14532d">CONTROLLER</text>
+
+        <!-- Col 4: DATABASE -->
+        <rect x="876" y="58" width="220" height="570" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" />
+        <rect x="884" y="65" width="204" height="28" rx="7" fill="#fde68a" />
+        <text x="986" y="84" text-anchor="middle" font-size="12" font-weight="800" fill="#78350f">🗄️ DATABASE</text>
+
+        <!-- Row Separators -->
+        <line x1="18" y1="230" x2="1102" y2="230" stroke="#cbd5e1" stroke-width="1.2" />
+        <line x1="18" y1="370" x2="1102" y2="370" stroke="#cbd5e1" stroke-width="1.2" />
+        <line x1="18" y1="510" x2="1102" y2="510" stroke="#cbd5e1" stroke-width="1.2" />
+
+        <!-- Row Badges -->
+        <rect x="18" y="142" width="60" height="28" rx="6" fill="#dcfce7" stroke="#86efac" />
+        <text x="48" y="160" text-anchor="middle" font-size="11" font-weight="800" fill="#166534">1. LOGIN</text>
+
+        <rect x="18" y="280" width="60" height="36" rx="6" fill="#dbeafe" stroke="#93c5fd" />
+        <text x="48" y="296" text-anchor="middle" font-size="10" font-weight="800" fill="#1e40af">2. API</text>
+        <text x="48" y="309" text-anchor="middle" font-size="10" font-weight="800" fill="#1e40af">REQUEST</text>
+
+        <rect x="18" y="420" width="60" height="36" rx="6" fill="#fef3c7" stroke="#fcd34d" />
+        <text x="48" y="436" text-anchor="middle" font-size="10" font-weight="800" fill="#92400e">3. EXPIRED</text>
+        <text x="48" y="449" text-anchor="middle" font-size="10" font-weight="800" fill="#92400e">REFRESH</text>
+
+        <rect x="18" y="556" width="60" height="36" rx="6" fill="#fee2e2" stroke="#fca5a5" />
+        <text x="48" y="572" text-anchor="middle" font-size="10" font-weight="800" fill="#991b1b">4. LOGOUT</text>
+        <text x="48" y="585" text-anchor="middle" font-size="10" font-weight="800" fill="#991b1b">REVOKE</text>
+
+        <!-- ==================== ARROWS (ROW 1: LOGIN - GREEN) ==================== -->
+        <g class="flow-group" data-flow="login">
+          <path id="arr-login-1" d="M 278 128 L 646 128" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="412" y="109" width="136" height="17" rx="4" fill="#ffffff" stroke="#bbf7d0" />
+          <text x="480" y="121" text-anchor="middle" font-size="11" font-weight="700" fill="#15803d">① Credentials (POST)</text>
+
+          <path id="arr-login-2" d="M 845 128 L 888 128" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <text x="867" y="120" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">② Save</text>
+
+          <path id="arr-login-3" d="M 986 154 L 986 192 L 849 192" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="886" y="175" width="90" height="16" rx="4" fill="#fffbeb" />
+          <text x="931" y="187" text-anchor="middle" font-size="10" font-weight="700" fill="#15803d">③ Valid + Saved</text>
+
+          <path id="arr-login-4" d="M 650 192 L 282 192" fill="none" stroke="#16a34a" stroke-width="2.4" marker-end="url(#arr-green)" />
+          <rect x="406" y="173" width="166" height="17" rx="4" fill="#ffffff" stroke="#bbf7d0" />
+          <text x="489" y="185" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">④ Access + Refresh JSON</text>
+        </g>
+
+        <!-- ==================== ARROWS (ROW 2: API REQUEST - BLUE) ==================== -->
+        <g class="flow-group" data-flow="req">
+          <path id="arr-req-1" d="M 278 272 L 404 272" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+          <rect x="290" y="253" width="108" height="17" rx="4" fill="#ffffff" stroke="#bfdbfe" />
+          <text x="344" y="265" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">① Bearer &lt;JWT&gt;</text>
+
+          <path id="arr-req-2" d="M 506 297 L 506 308" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+
+          <path id="arr-req-3" d="M 604 328 L 620 328 L 620 278 L 646 278" fill="none" stroke="#2563eb" stroke-width="2.4" marker-end="url(#arr-blue)" />
+          <text x="626" y="268" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">② OK</text>
+
+          <path id="arr-req-4" d="M 747 302 L 747 354 L 188 354 L 188 306" fill="none" stroke="#2563eb" stroke-width="2.2" marker-end="url(#arr-blue)" />
+          <rect x="290" y="342" width="108" height="16" rx="4" fill="#ffffff" stroke="#bfdbfe" />
+          <text x="344" y="353" text-anchor="middle" font-size="10" font-weight="700" fill="#1d4ed8">③ 200 OK JSON</text>
+        </g>
+
+        <!-- ==================== ARROWS (ROW 3: REFRESH ROTATION - AMBER) ==================== -->
+        <g class="flow-group" data-flow="refresh">
+          <path id="arr-ref-1" d="M 278 408 L 646 408" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#arr-amber)" />
+          <rect x="404" y="389" width="152" height="17" rx="4" fill="#ffffff" stroke="#fde68a" />
+          <text x="480" y="401" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b45309">① Send RefreshToken</text>
+
+          <path id="arr-ref-2" d="M 845 408 L 888 408" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#arr-amber)" />
+          <text x="867" y="400" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">② Rotate</text>
+
+          <path id="arr-ref-3" d="M 986 436 L 986 472 L 849 472" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#arr-amber)" />
+          <rect x="886" y="455" width="90" height="16" rx="4" fill="#fffbeb" />
+          <text x="931" y="467" text-anchor="middle" font-size="10" font-weight="700" fill="#b45309">③ New Saved</text>
+
+          <path id="arr-ref-4" d="M 650 472 L 282 472" fill="none" stroke="#d97706" stroke-width="2.4" marker-end="url(#arr-amber)" />
+          <rect x="394" y="453" width="186" height="17" rx="4" fill="#ffffff" stroke="#fde68a" />
+          <text x="487" y="465" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b45309">④ New Access + Refresh Pair</text>
+        </g>
+
+        <!-- ==================== ARROWS (ROW 4: LOGOUT / REVOKE - RED) ==================== -->
+        <g class="flow-group" data-flow="logout">
+          <path id="arr-out-1" d="M 278 548 L 646 548" fill="none" stroke="#dc2626" stroke-width="2.4" marker-end="url(#arr-red)" />
+          <rect x="405" y="529" width="150" height="17" rx="4" fill="#ffffff" stroke="#fecaca" />
+          <text x="480" y="541" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b91c1c">① POST /api/auth/logout</text>
+
+          <path id="arr-out-2" d="M 845 548 L 888 548" fill="none" stroke="#dc2626" stroke-width="2.4" marker-end="url(#arr-red)" />
+          <text x="867" y="540" text-anchor="middle" font-size="10" font-weight="700" fill="#b91c1c">② Revoke</text>
+
+          <path id="arr-out-3" d="M 747 572 L 747 604 L 282 604" fill="none" stroke="#dc2626" stroke-width="2.2" marker-end="url(#arr-red)" />
+          <rect x="405" y="586" width="150" height="17" rx="4" fill="#ffffff" stroke="#fecaca" />
+          <text x="480" y="598" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b91c1c">③ 200 OK · Delete Local</text>
+        </g>
+
+        <!-- ==================== CLICKABLE BOXES ==================== -->
+
+        <!-- ROW 1: LOGIN -->
+        <g class="svg-node flow-group" data-flow="login" id="node-postLogin" onclick="selectNode('postLogin')">
+          <rect class="box" x="98" y="106" width="180" height="44" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">POST /api/auth/login</text>
+          <text x="188" y="141" text-anchor="middle" font-size="10.5" fill="#475569">Email + Password JSON</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-loginAction" onclick="selectNode('loginAction')">
+          <rect class="box" x="650" y="106" width="195" height="44" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="125" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Login() Action</text>
+          <text x="747" y="141" text-anchor="middle" font-size="10.5" fill="#475569">Validates User Credentials</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-dbLogin" onclick="selectNode('dbLogin')">
+          <rect class="box" x="892" y="106" width="190" height="48" rx="8" fill="#ffffff" stroke="#fbbf24" stroke-width="1.8" />
+          <text x="987" y="126" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Users + RefreshTokens</text>
+          <text x="987" y="143" text-anchor="middle" font-size="10.5" fill="#92400e">Validate &amp; Save Token (7-30d)</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-signJwt" onclick="selectNode('signJwt')">
+          <rect class="box" x="650" y="168" width="195" height="48" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Sign JWT (2-15m)</text>
+          <text x="747" y="205" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">+ RefreshToken (64B RNG)</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="login" id="node-storeTokens" onclick="selectNode('storeTokens')">
+          <rect class="box" x="98" y="168" width="180" height="48" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="188" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Store Tokens on Client</text>
+          <text x="188" y="205" text-anchor="middle" font-size="10.5" fill="#1d4ed8">SecureStorage / Memory</text>
+        </g>
+
+        <!-- ROW 2: PROTECTED API REQUEST -->
+        <g class="svg-node flow-group" data-flow="req" id="node-getApi" onclick="selectNode('getApi')">
+          <rect class="box" x="98" y="250" width="180" height="52" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.8" />
+          <text x="188" y="270" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">GET /api/me</text>
+          <text x="188" y="287" text-anchor="middle" font-size="10.5" fill="#1d4ed8">Authorization: Bearer &lt;JWT&gt;</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-useAuthn" onclick="selectNode('useAuthn')">
+          <rect class="box" x="408" y="248" width="196" height="49" rx="8" fill="#ffffff" stroke="#c084fc" stroke-width="1.8" />
+          <text x="506" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">UseAuthentication()</text>
+          <text x="506" y="285" text-anchor="middle" font-size="10.5" fill="#6b21a8">Verify Signature &amp; Expiry</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-useAuthz" onclick="selectNode('useAuthz')">
+          <rect class="box" x="408" y="309" width="196" height="40" rx="8" fill="#ffffff" stroke="#c084fc" stroke-width="1.8" />
+          <text x="506" y="326" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">UseAuthorization()</text>
+          <text x="506" y="341" text-anchor="middle" font-size="10.5" fill="#16a34a">[Authorize] ✓ Passed</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="req" id="node-meAction" onclick="selectNode('meAction')">
+          <rect class="box" x="650" y="254" width="195" height="48" rx="8" fill="#ffffff" stroke="#4ade80" stroke-width="1.8" />
+          <text x="747" y="274" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Protected Endpoint</text>
+          <text x="747" y="291" text-anchor="middle" font-size="10.5" fill="#15803d">→ 200 OK JSON</text>
+        </g>
+
+        <g class="flow-group" data-flow="req">
+          <rect x="892" y="256" width="190" height="44" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 4" />
+          <text x="987" y="282" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">✓ No Auth DB Hit! (Stateless)</text>
+        </g>
+
+        <!-- ROW 3: EXPIRED -> REFRESH ROTATION -->
+        <g class="svg-node flow-group" data-flow="refresh" id="node-postRefresh" onclick="selectNode('postRefresh')">
+          <rect class="box" x="98" y="386" width="180" height="44" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="188" y="405" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">POST /api/auth/refresh</text>
+          <text x="188" y="421" text-anchor="middle" font-size="10.5" fill="#b45309">After 401 Token Expired</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="refresh" id="node-refreshAction" onclick="selectNode('refreshAction')">
+          <rect class="box" x="650" y="386" width="195" height="44" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="747" y="405" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">Refresh() Action</text>
+          <text x="747" y="421" text-anchor="middle" font-size="10.5" fill="#b45309">Verify &amp; Rotate Token</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="refresh" id="node-dbRotate" onclick="selectNode('dbRotate')">
+          <rect class="box" x="892" y="386" width="190" height="50" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="987" y="406" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">Old IsRevoked = true</text>
+          <text x="987" y="423" text-anchor="middle" font-size="10.5" fill="#b45309">INSERT New RefreshToken</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="refresh" id="node-issueNewPair" onclick="selectNode('issueNewPair')">
+          <rect class="box" x="650" y="448" width="195" height="46" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="747" y="468" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">Issue New Token Pair</text>
+          <text x="747" y="484" text-anchor="middle" font-size="10.5" fill="#b45309">New JWT + New Refresh</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="refresh" id="node-updateStorage" onclick="selectNode('updateStorage')">
+          <rect class="box" x="98" y="448" width="180" height="46" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="188" y="468" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">Update Client Storage</text>
+          <text x="188" y="484" text-anchor="middle" font-size="10.5" fill="#b45309">Retries API Call ✓</text>
+        </g>
+
+        <!-- ROW 4: LOGOUT / REVOKE -->
+        <g class="svg-node flow-group" data-flow="logout" id="node-postLogout" onclick="selectNode('postLogout')">
+          <rect class="box" x="98" y="526" width="180" height="44" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="188" y="545" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">POST /api/auth/logout</text>
+          <text x="188" y="561" text-anchor="middle" font-size="10.5" fill="#b91c1c">User clicks Logout</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-logoutAction" onclick="selectNode('logoutAction')">
+          <rect class="box" x="650" y="526" width="195" height="44" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="747" y="545" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">Logout() Action</text>
+          <text x="747" y="561" text-anchor="middle" font-size="10.5" fill="#b91c1c">Revokes Refresh Token</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-dbRevoke" onclick="selectNode('dbRevoke')">
+          <rect class="box" x="892" y="526" width="190" height="44" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="987" y="545" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Set IsRevoked = true</text>
+          <text x="987" y="561" text-anchor="middle" font-size="10.5" fill="#b91c1c">Blocks future refresh</text>
+        </g>
+
+        <g class="svg-node flow-group" data-flow="logout" id="node-clearLocal" onclick="selectNode('clearLocal')">
+          <rect class="box" x="98" y="582" width="180" height="40" rx="8" fill="#fff1f2" stroke="#f87171" stroke-width="1.8" />
+          <text x="188" y="600" text-anchor="middle" font-size="11.5" font-weight="700" fill="#991b1b">Deletes Local Tokens</text>
+          <text x="188" y="614" text-anchor="middle" font-size="10.5" fill="#b91c1c">(Session ended ✓)</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Code Inspector Panel -->
+    <div class="inspector">
+      <div class="inspector-head">
+        <div class="inspector-left">
+          <span id="zone-pill" class="zone-pill"></span>
+          <span id="step-badge" class="step-badge"></span>
+          <h2 id="code-title" class="inspector-title"></h2>
+        </div>
+        <span id="code-file" class="file-tag"></span>
+      </div>
+      <div class="inspector-body">
+        <div id="route-hint" class="route-hint"></div>
+        <p id="code-explain" class="explain"></p>
+        <pre id="code-snippet"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const flowOrders = {
+      login: ["postLogin", "loginAction", "dbLogin", "signJwt", "storeTokens"],
+      req: ["getApi", "useAuthn", "useAuthz", "meAction"],
+      refresh: ["postRefresh", "refreshAction", "dbRotate", "issueNewPair", "updateStorage"],
+      logout: ["postLogout", "logoutAction", "dbRevoke", "clearLocal"]
+    };
+    let activeFlow = "all";
+    let currentKey = "postLogin";
+
+    const nodes = {
+      postLogin: {
+        step: "Step 1 / 5 (Login)", flow: "login", arrow: "arr-login-1",
+        zone: "CLIENT COMPUTER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "POST /api/auth/login (Send Credentials JSON)",
+        file: "Client App / .http / MAUI",
+        route: "Direction: CLIENT (Web / MAUI) ──[① HTTPS POST JSON]──▶ SERVER (AuthController.Login)",
+        explain: "Client sends Email & Password as JSON to the login endpoint over HTTPS.",
+        code: `POST /api/auth/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "email": "cashier@shop.com",
+  "password": "Pass@1234"
+}`
+      },
+      loginAction: {
+        step: "Step 2 / 5 (Login)", flow: "login", arrow: "arr-login-2",
+        zone: "SERVER · CONTROLLER", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Login() Action Validates Credentials",
+        file: "Controllers/AuthController.cs",
+        route: "Direction: SERVER (Controller) ──[② Check Password & Save RefreshToken]──▶ SERVER (Database)",
+        explain: "Controller verifies the user's password (via UserManager.CheckPasswordAsync in Identity) before minting tokens.",
+        code: `[HttpPost("login")]
+public async Task<IActionResult> Login([FromBody] LoginRequest req)
+{
+    var user = await _userManager.FindByEmailAsync(req.Email);
+    if (user is null || !await _userManager.CheckPasswordAsync(user, req.Password))
+        return Unauthorized("Invalid credentials.");
+
+    var accessToken = await GenerateJwtToken(user);
+    var refreshToken = CreateAndStoreRefreshToken(user);
+    return Ok(new { accessToken, refreshToken });
+}`
+      },
+      dbLogin: {
+        step: "Step 3 / 5 (Login)", flow: "login", arrow: "arr-login-3",
+        zone: "SERVER · DATABASE", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Validate User & Store Long-Lived Refresh Token (7–30 Days)",
+        file: "RefreshTokens Table (DB)",
+        route: "Direction: SERVER (Database) ──[③ Saved RefreshToken]──▶ SERVER (Controller)",
+        explain: "Access Tokens are NEVER stored in DB, but the long-lived Refresh Token IS stored in the RefreshTokens table so we can revoke or rotate it later.",
+        code: `// Cryptographically secure 64-byte token (NEVER use Guid.NewGuid()!)
+var randomBytes = RandomNumberGenerator.GetBytes(64);
+var refreshToken = Convert.ToBase64String(randomBytes);
+
+-- Saved in DB:
+INSERT INTO RefreshTokens (Token, UserId, ExpiresAt, IsRevoked)
+VALUES (@token, @userId, DATEADD(day, 7, GETUTCDATE()), 0);`
+      },
+      signJwt: {
+        step: "Step 4 / 5 (Login)", flow: "login", arrow: "arr-login-4",
+        zone: "SERVER · CONTROLLER", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Sign Short-Lived JWT Access Token (2–15 Min)",
+        file: "Services/TokenService.cs",
+        route: "Direction: SERVER (Controller) ──[④ AccessToken + RefreshToken JSON]──▶ CLIENT",
+        explain: "Builds Claims (Sub, Email, Role, tenantId, Jti) and signs the JWT using HS256 (Shared Secret) or RS256 (RSA Private Key — used in your Accounting_MAUI TokenService.cs).",
+        code: `var claims = new List<Claim>
+{
+    new(JwtRegisteredClaimNames.Sub, user.Id),
+    new(JwtRegisteredClaimNames.Email, user.Email!),
+    new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+    new("tenantId", user.TenantId),
+    new(ClaimTypes.Role, role)
+};
+
+var creds = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256); // or RsaSha256
+var token = new JwtSecurityToken(
+    issuer: jwt["Issuer"],
+    audience: jwt["Audience"],
+    claims: claims,
+    expires: DateTime.UtcNow.AddMinutes(15),
+    signingCredentials: creds);
+
+return new JwtSecurityTokenHandler().WriteToken(token);`
+      },
+      storeTokens: {
+        step: "Step 5 / 5 (Login Complete)", flow: "login", arrow: "arr-login-4",
+        zone: "CLIENT COMPUTER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "Client Stores Access Token & Refresh Token",
+        file: "MAUI SecureStorage / TokenStorage.cs",
+        route: "Stored on: CLIENT COMPUTER — Login Complete ✓",
+        explain: "Unlike cookies, your client app explicitly saves the tokens (e.g., MAUI SecureStorage / ITokenStorage) and attaches the Access Token to future API calls.",
+        code: `// JSON Response received by Client:
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIs...",
+  "refreshToken": "8fK2vP9xQ...64-byte-base64..."
+}
+
+// Saved on MAUI client:
+await SecureStorage.Default.SetAsync("access_token", res.AccessToken);
+await SecureStorage.Default.SetAsync("refresh_token", res.RefreshToken);`
+      },
+      getApi: {
+        step: "Step 1 / 4 (API Request)", flow: "req", arrow: "arr-req-1",
+        zone: "CLIENT COMPUTER", zoneBg: "#dbeafe", zoneColor: "#1e40af",
+        title: "Client Sends Authorization: Bearer <JWT>",
+        file: "HttpClient / DelegatingHandler",
+        route: "Direction: CLIENT ──[① GET + Authorization: Bearer <JWT>]──▶ SERVER (UseAuthentication)",
+        explain: "Client manually attaches the Access Token in the HTTP Authorization header on every protected API request.",
+        code: `GET /api/me HTTP/1.1
+Host: api.company.com
+Authorization: Bearer eyJhbGciOiJIUzI1NiIs...`
+      },
+      useAuthn: {
+        step: "Step 2 / 4 (API Request)", flow: "req", arrow: "arr-req-2",
+        zone: "SERVER · PIPELINE", zoneBg: "#f3e8ff", zoneColor: "#6b21a8",
+        title: "app.UseAuthentication() Validates JWT Signature & Expiry",
+        file: "Program.cs (AddJwtBearer)",
+        route: "Direction: SERVER (UseAuthentication) ──[Populates HttpContext.User]──▶ SERVER (UseAuthorization)",
+        explain: "Validates signature, Issuer, Audience, and Expiry strictly in memory (NO database hit!) and populates HttpContext.User.",
+        code: `builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+.AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidateAudience = true,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        ValidIssuer = jwt["Issuer"],
+        ValidAudience = jwt["Audience"],
+        IssuerSigningKey = new SymmetricSecurityKey(key),
+        ClockSkew = TimeSpan.Zero // Exact expiry, no 5-min grace period
+    };
+});`
+      },
+      useAuthz: {
+        step: "Step 3 / 4 (API Request)", flow: "req", arrow: "arr-req-3",
+        zone: "SERVER · PIPELINE", zoneBg: "#f3e8ff", zoneColor: "#6b21a8",
+        title: "app.UseAuthorization() Checks [Authorize] & Roles",
+        file: "ASP.NET Core Authorization Middleware",
+        route: "Direction: SERVER (UseAuthorization) ──[② Authorized ✓]──▶ SERVER (Controller)",
+        explain: "If token is missing/expired → returns 401 Unauthorized. If role/permission fails → returns 403 Forbidden. Otherwise forwards to Controller.",
+        code: `// Middleware order MUST be:
+app.UseAuthentication(); // 1. Validates JWT → populates HttpContext.User
+app.UseAuthorization();  // 2. Checks [Authorize(Roles = "Admin")] / Policies
+app.MapControllers();`
+      },
+      meAction: {
+        step: "Step 4 / 4 (API Request Complete)", flow: "req", arrow: "arr-req-4",
+        zone: "SERVER · CONTROLLER → CLIENT", zoneBg: "#dcfce7", zoneColor: "#166534",
+        title: "Protected Endpoint Returns 200 OK JSON (Zero Auth DB Hit)",
+        file: "Controllers/AuthController.cs",
+        route: "Direction: SERVER (Controller) ──[③ 200 OK JSON]──▶ CLIENT · No Auth DB Hit! (Stateless ✓)",
+        explain: "Controller reads claims straight from HttpContext.User and returns JSON back to the client.",
+        code: `[Authorize]
+[HttpGet("me")]
+public IActionResult Me()
+{
+    return Ok(new
+    {
+        UserId = User.FindFirstValue(ClaimTypes.NameIdentifier),
+        TenantId = User.FindFirstValue("tenantId"),
+        Roles = User.FindAll(ClaimTypes.Role).Select(c => c.Value)
+    });
+}`
+      },
+      postRefresh: {
+        step: "Step 1 / 5 (Refresh Rotation)", flow: "refresh", arrow: "arr-ref-1",
+        zone: "CLIENT COMPUTER", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Access Token Expired (401) → POST /api/auth/refresh",
+        file: "Client Interceptor / MauiAuthenticationStateProvider.cs",
+        route: "Direction: CLIENT ──[① POST RefreshToken]──▶ SERVER (AuthController.Refresh)",
+        explain: "When the short-lived Access Token expires and an API call returns 401, the client automatically sends its Refresh Token to get a new pair without forcing the user to log in again.",
+        code: `POST /api/auth/refresh HTTP/1.1
+Content-Type: application/json
+
+{
+  "refreshToken": "8fK2vP9xQ...64-byte-base64..."
+}`
+      },
+      refreshAction: {
+        step: "Step 2 / 5 (Refresh Rotation)", flow: "refresh", arrow: "arr-ref-2",
+        zone: "SERVER · CONTROLLER", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Refresh() Checks DB Token Validity & Expiry",
+        file: "Controllers/AuthController.cs",
+        route: "Direction: SERVER (Controller) ──[② Lookup & Rotate]──▶ SERVER (Database)",
+        explain: "Checks if the refresh token exists in DB, is NOT revoked (IsRevoked == false), and has not expired. If invalid, returns 401 (user must log in again).",
+        code: `[HttpPost("refresh")]
+public IActionResult Refresh([FromBody] RefreshRequest request)
+{
+    if (!_refreshTokens.TryGetValue(request.RefreshToken, out var stored)
+        || stored.IsRevoked
+        || stored.ExpiresAt <= DateTime.UtcNow)
+    {
+        return Unauthorized("Invalid or expired refresh token. Please login again.");
+    }
+    // Valid! Proceed to rotate token in DB...
+}`
+      },
+      dbRotate: {
+        step: "Step 3 / 5 (Refresh Rotation)", flow: "refresh", arrow: "arr-ref-3",
+        zone: "SERVER · DATABASE", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Refresh Token Rotation: Revoke Old + Save New",
+        file: "RefreshTokens Table (DB)",
+        route: "Direction: SERVER (Database) ──[③ Old Revoked, New Saved]──▶ SERVER (Controller)",
+        explain: "Immediately sets IsRevoked = true on the old Refresh Token so it can NEVER be reused (protects against stolen token replay) and saves a brand-new Refresh Token.",
+        code: `// Refresh Token Rotation:
+stored.IsRevoked = true; // Old token can NEVER be used again!
+
+-- SQL Equivalent:
+UPDATE RefreshTokens SET IsRevoked = 1 WHERE Token = @oldToken;
+INSERT INTO RefreshTokens (Token, UserId, ExpiresAt, IsRevoked)
+VALUES (@newToken, @userId, @newExpiry, 0);`
+      },
+      issueNewPair: {
+        step: "Step 4 / 5 (Refresh Rotation)", flow: "refresh", arrow: "arr-ref-4",
+        zone: "SERVER · CONTROLLER", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Return Brand-New Access Token + New Refresh Token",
+        file: "Controllers/AuthController.cs",
+        route: "Direction: SERVER (Controller) ──[④ New Access + New Refresh JSON]──▶ CLIENT",
+        explain: "Generates a fresh short-lived JWT and returns it together with the newly rotated Refresh Token.",
+        code: `var newAccessToken = GenerateJwtToken(stored.Username, stored.Role);
+var newRefreshToken = CreateAndStoreRefreshToken(stored.Username, stored.Role);
+
+return Ok(new { accessToken = newAccessToken, refreshToken = newRefreshToken });`
+      },
+      updateStorage: {
+        step: "Step 5 / 5 (Refresh Complete)", flow: "refresh", arrow: "arr-ref-4",
+        zone: "CLIENT COMPUTER", zoneBg: "#fef3c7", zoneColor: "#92400e",
+        title: "Client Saves New Pair & Retries Original API Call",
+        file: "Client TokenStorage",
+        route: "Updated on: CLIENT COMPUTER — User stays logged in seamlessly ✓",
+        explain: "Client overwrites both tokens in storage and transparently retries the failed API request with the fresh JWT.",
+        code: `await _tokenStorage.SaveTokensAsync(res.AccessToken, res.RefreshToken);
+// Retry original GET /api/me with new Authorization: Bearer <newAccessToken>`
+      },
+      postLogout: {
+        step: "Step 1 / 4 (Logout / Revoke)", flow: "logout", arrow: "arr-out-1",
+        zone: "CLIENT COMPUTER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "POST /api/auth/logout (User Clicks Logout)",
+        file: "Client App",
+        route: "Direction: CLIENT ──[① POST RefreshToken to Logout]──▶ SERVER (AuthController.Logout)",
+        explain: "Logout starts on the Client Computer — it sends the current Refresh Token to /api/auth/logout so the server revokes it in the database.",
+        code: `POST /api/auth/logout HTTP/1.1
+Content-Type: application/json
+
+{
+  "refreshToken": "8fK2vP9xQ...64-byte-base64..."
+}`
+      },
+      logoutAction: {
+        step: "Step 2 / 4 (Logout / Revoke)", flow: "logout", arrow: "arr-out-2",
+        zone: "SERVER · CONTROLLER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Logout() Marks Refresh Token Revoked",
+        file: "Controllers/AuthController.cs",
+        route: "Direction: SERVER (Controller) ──[② Set IsRevoked = true]──▶ SERVER (Database)",
+        explain: "Finds the Refresh Token in the DB and marks it revoked so no new Access Tokens can ever be issued for this session.",
+        code: `[HttpPost("logout")]
+public IActionResult Logout([FromBody] RefreshRequest request)
+{
+    if (_refreshTokens.TryGetValue(request.RefreshToken, out var stored))
+        stored.IsRevoked = true;
+
+    return Ok("Logged out successfully - refresh token revoked.");
+}`
+      },
+      dbRevoke: {
+        step: "Step 3 / 4 (Logout / Revoke)", flow: "logout", arrow: "arr-out-3",
+        zone: "SERVER · DATABASE", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "DB Sets IsRevoked = true (Blocks Future Refresh)",
+        file: "RefreshTokens Table (DB)",
+        route: "Direction: SERVER ──[③ 200 OK Logged Out]──▶ CLIENT (Clear Local Storage)",
+        explain: "Any future attempt to call /api/auth/refresh with this token will immediately fail with 401 Unauthorized.",
+        code: `UPDATE RefreshTokens
+SET IsRevoked = 1
+WHERE Token = @refreshToken;`
+      },
+      clearLocal: {
+        step: "Step 4 / 4 (Logout Complete)", flow: "logout", arrow: "arr-out-3",
+        zone: "CLIENT COMPUTER", zoneBg: "#fee2e2", zoneColor: "#991b1b",
+        title: "Client Deletes Local Access & Refresh Tokens",
+        file: "TokenStorage.RemoveToken()",
+        route: "Action on: CLIENT COMPUTER — Session completely ended ✓",
+        explain: "Client removes both tokens from SecureStorage/memory and redirects the user to the Login screen.",
+        code: `SecureStorage.Default.Remove("access_token");
+SecureStorage.Default.Remove("refresh_token");
+// NotifyAuthenticationStateChanged(anonymousUser);`
+      }
+    };
+
+    function setFilter(flow) {
+      activeFlow = flow;
+      ["all", "login", "req", "refresh", "logout"].forEach(f => {
+        const b = document.getElementById("f-" + f);
+        b.className = "btn" + (f === flow ? ` active-${f}` : "");
+      });
+      document.querySelectorAll(".flow-group").forEach(el => {
+        if (flow === "all" || el.dataset.flow === flow) el.classList.remove("dimmed");
+        else el.classList.add("dimmed");
+      });
+      if (flow !== "all") selectNode(flowOrders[flow][0]);
+    }
+
+    function selectNode(key) {
+      currentKey = key;
+      const n = nodes[key];
+      document.querySelectorAll(".svg-node").forEach(el => el.classList.remove("selected"));
+      document.getElementById("node-" + key)?.classList.add("selected");
+
+      document.querySelectorAll("path[id^='arr-']").forEach(p => p.classList.remove("arrow-animated"));
+      if (n.arrow) document.getElementById(n.arrow)?.classList.add("arrow-animated");
+
+      const pill = document.getElementById("zone-pill");
+      pill.textContent = n.zone;
+      pill.style.background = n.zoneBg;
+      pill.style.color = n.zoneColor;
+
+      document.getElementById("step-badge").textContent = n.step;
+      document.getElementById("code-title").textContent = n.title;
+      document.getElementById("code-file").textContent = n.file;
+      document.getElementById("route-hint").textContent = n.route;
+      document.getElementById("code-explain").textContent = n.explain;
+      document.getElementById("code-snippet").textContent = n.code;
+    }
+
+    function stepNav(delta) {
+      const scenario = activeFlow === "all" ? nodes[currentKey].flow : activeFlow;
+      const list = flowOrders[scenario];
+      const idx = list.indexOf(currentKey);
+      const next = idx === -1 ? 0 : (idx + delta + list.length) % list.length;
+      selectNode(list[next]);
+    }
+
+    selectNode("postLogin");
+  </script>
+</body>
+</html>
